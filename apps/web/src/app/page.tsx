@@ -2,6 +2,9 @@ import { ageFromBirthYear, bmrMifflinStJeor, dailyKcalTarget, proteinRangeG } fr
 import { AppShell } from "@/components/app-shell";
 import { Card } from "@/components/ui";
 import { getLatestWeightKg, requireProfile } from "@/lib/dal";
+import { localDate } from "@/lib/dates";
+import { getDayIntake } from "@/lib/diet";
+import Link from "next/link";
 
 const GOAL_LABEL = { lose_fat: "减脂", gain_muscle: "增肌", maintain: "保持" } as const;
 
@@ -21,8 +24,9 @@ export default async function TodayPage() {
       })
     : null;
   const protein = weightKg ? proteinRangeG(weightKg) : null;
-  // 饮食与训练记录将在后续版本接入；目前摄入与训练消耗为 0。
-  const intake = 0;
+  const intakeTotals = await getDayIntake(user.id, localDate(user.timezone));
+  const intake = intakeTotals.kcal;
+  // 训练记录将在后续版本接入；目前训练消耗为 0。
   const exerciseKcal = 0;
 
   return (
@@ -48,6 +52,13 @@ export default async function TodayPage() {
                 <dd className="font-medium tabular-nums">+{exerciseKcal}</dd>
               </div>
             </dl>
+            <p className="mt-3 text-sm text-stone-600 tabular-nums">
+              蛋白质 {intakeTotals.proteinG}
+              {protein ? ` / ${protein.min}` : ""} g · 碳水 {intakeTotals.carbsG} g · 脂肪 {intakeTotals.fatG} g
+            </p>
+            <Link href="/diet/add" className="mt-3 inline-block text-sm text-teal-700">
+              + 记一餐
+            </Link>
           </div>
         ) : (
           <p className="text-stone-500">请在“我的”里填写体重，以计算热量目标。</p>
