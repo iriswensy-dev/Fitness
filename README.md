@@ -42,9 +42,9 @@ pnpm build
 | 变量 | 说明 |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL 连接串 |
-| `SESSION_SECRET` | 至少 32 个字符的随机串，可用 `openssl rand -hex 32` 生成 |
+| `SESSION_SECRET` | 可选。至少 32 个字符的随机串（`openssl rand -hex 32`）；不填时从 `DATABASE_URL` 派生 |
 | `ANTHROPIC_API_KEY` | 可选。不填时 AI 识别会提示“尚未配置”，手动录入照常可用 |
 
 只能填在部署平台的环境变量里，不要提交到仓库。
 
-用 Vercel 部署时：Root Directory 选 `apps/web`，Build Command 设为 `pnpm db:migrate && pnpm build`。
+用 Vercel 部署时：Root Directory 选 `apps/web`，其余配置在 `apps/web/vercel.json`（构建前自动迁移数据库，函数跑在香港节点）。数据库可在 Vercel 的 Storage 里一键创建 Neon，`DATABASE_URL` 会自动注入。

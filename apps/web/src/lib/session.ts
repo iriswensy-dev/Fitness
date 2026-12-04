@@ -1,14 +1,24 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
 const COOKIE_NAME = "fitness_session";
 const MAX_AGE_SEC = 30 * 24 * 60 * 60; // 30 天
 
+/**
+ * 优先用 SESSION_SECRET；没设置时从 DATABASE_URL（同样是机密）派生一个，
+ * 免得部署时多配一个变量。更换数据库连接串会让所有人重新登录。
+ */
 function key() {
   const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) throw new Error("SESSION_SECRET 未设置或少于 32 个字符");
-  return new TextEncoder().encode(secret);
+  if (secret) {
+    if (secret.length < 32) throw new Error("SESSION_SECRET 少于 32 个字符");
+    return new TextEncoder().encode(secret);
+  }
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) throw new Error("SESSION_SECRET 和 DATABASE_URL 都未设置");
+  return createHash("sha256").update(`fitness-session:${dbUrl}`).digest();
 }
 
 export async function createSession(userId: string) {
