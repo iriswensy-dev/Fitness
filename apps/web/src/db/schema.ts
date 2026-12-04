@@ -3,6 +3,7 @@
  * 时间统一存 UTC（timestamptz），按用户时区展示；"date" 字段为用户本地日期。
  */
 import {
+  boolean,
   date,
   index,
   integer,
@@ -29,12 +30,14 @@ export const sourceEnum = pgEnum("source", [
   "manual",
   "photo_ai",
   "text_ai",
+  "voice_ai",
   "screenshot_ai",
   "apple_health_export",
 ]);
 export const mealTypeEnum = pgEnum("meal_type", ["breakfast", "lunch", "dinner", "snack"]);
 export const workoutCategoryEnum = pgEnum("workout_category", ["strength", "cardio", "ball", "other"]);
 export const bodyMetricTypeEnum = pgEnum("body_metric_type", ["weight", "waist", "body_fat", "resting_hr"]);
+export const cycleFlowEnum = pgEnum("cycle_flow", ["none", "spotting", "light", "medium", "heavy"]);
 export const importKindEnum = pgEnum("import_kind", ["apple_health", "screenshot"]);
 export const importStatusEnum = pgEnum("import_status", ["pending", "processing", "done", "failed"]);
 
@@ -227,5 +230,37 @@ export const imports = pgTable("imports", {
   status: importStatusEnum("status").notNull().default("pending"),
   recordsCount: integer("records_count").notNull().default(0),
   error: text("error"),
+  createdAt: createdAt(),
+});
+
+/** 月经期：每天一条。flow 不为 none/spotting 视为经期日，经期起止由连续经期日推算。 */
+export const cycleLogs = pgTable(
+  "cycle_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    flow: cycleFlowEnum("flow").notNull(),
+    /** 用户自己说的经期第几天（前几天没记录时用来显示）。 */
+    reportedDay: smallint("reported_day"),
+    symptoms: text("symptoms").array().notNull().default([]),
+    note: text("note"),
+    source: sourceEnum("source").notNull().default("manual"),
+  },
+  (t) => [uniqueIndex("cycle_logs_user_date_uidx").on(t.userId, t.date)],
+);
+
+/** 一句话录入的原文，便于追溯 AI 拆分结果。 */
+export const quickLogs = pgTable("quick_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  text: text("text").notNull(),
+  viaVoice: boolean("via_voice").notNull().default(false),
+  recordsCount: integer("records_count").notNull().default(0),
   createdAt: createdAt(),
 });

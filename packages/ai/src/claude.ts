@@ -1,6 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { normalizeEstimate } from "./normalize";
+import {
+  normalizeQuickLog,
+  QUICK_LOG_SYSTEM_PROMPT,
+  QuickLogSchema,
+  quickLogUserPrompt,
+  type QuickLog,
+  type QuickLogContext,
+  type QuickLogParser,
+} from "./quick-log";
 import {
   FoodEstimateSchema,
   FoodRecognitionError,
@@ -24,7 +34,7 @@ export interface ClaudeRecognizerOptions {
   client?: Anthropic;
 }
 
-export class ClaudeFoodRecognizer implements FoodRecognizer {
+export class ClaudeFoodRecognizer implements FoodRecognizer, QuickLogParser {
   readonly name = "claude";
   private readonly client: Anthropic;
   private readonly model: string;
@@ -48,18 +58,37 @@ export class ClaudeFoodRecognizer implements FoodRecognizer {
     return this.run([{ type: "text", text: `用户这样描述吃了什么：${text}` }]);
   }
 
+  async parseQuickLog(text: string, ctx: QuickLogContext): Promise<QuickLog> {
+    const raw = await this.call(
+      QuickLogSchema,
+      QUICK_LOG_SYSTEM_PROMPT,
+      [{ type: "text", text: quickLogUserPrompt(text, ctx) }],
+      8000,
+    );
+    return normalizeQuickLog(raw);
+  }
+
   private async run(content: Anthropic.Beta.BetaContentBlockParam[]): Promise<FoodEstimate> {
+    return normalizeEstimate(await this.call(FoodEstimateSchema, SYSTEM_PROMPT, content, 4000));
+  }
+
+  private async call<S extends z.ZodType>(
+    schema: S,
+    system: string,
+    content: Anthropic.Beta.BetaContentBlockParam[],
+    maxTokens: number,
+  ): Promise<z.infer<S>> {
     let response;
     try {
       response = await this.client.beta.messages.parse({
         model: this.model,
-        max_tokens: 4000,
-        // 简单的识别抽取任务，低强度即可，响应更快。
-        output_config: { effort: "low", format: betaZodOutputFormat(FoodEstimateSchema) },
+        max_tokens: maxTokens,
+        // 识别抽取任务，低强度即可，响应更快。
+        output_config: { effort: "low", format: betaZodOutputFormat(schema) },
         // 安全分类器误拒时，由服务端自动换用后备模型重试。
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: SYSTEM_PROMPT,
+        system,
         messages: [{ role: "user", content }],
       });
     } catch (err) {
@@ -76,11 +105,11 @@ export class ClaudeFoodRecognizer implements FoodRecognizer {
     }
 
     if (response.stop_reason === "refusal") {
-      throw new FoodRecognitionError("这张图片无法识别，请换一张或手动填写", "refused");
+      throw new FoodRecognitionError("这条内容无法识别，请换个说法或手动填写", "refused");
     }
     if (!response.parsed_output) {
       throw new FoodRecognitionError("没有识别出结果，请重试或手动填写", "no_result");
     }
-    return normalizeEstimate(response.parsed_output);
+    return response.parsed_output as z.infer<S>;
   }
 }
