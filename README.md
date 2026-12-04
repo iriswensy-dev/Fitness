@@ -32,3 +32,19 @@ pnpm build
 ```
 
 修改 `apps/web/src/db/schema.ts` 后运行 `pnpm --filter web db:generate` 生成迁移。
+
+## 部署
+
+仓库根目录的 `Dockerfile` 可以直接用于 Zeabur、Railway、Fly.io 或自己的服务器。容器启动时会先执行数据库迁移（`apps/web/scripts/migrate.mjs`），再启动 Next.js，默认监听 8080 端口。
+
+需要的环境变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL 连接串 |
+| `SESSION_SECRET` | 至少 32 个字符的随机串，可用 `openssl rand -hex 32` 生成 |
+| `ANTHROPIC_API_KEY` | 可选。不填时 AI 识别会提示“尚未配置”，手动录入照常可用 |
+
+只能填在部署平台的环境变量里，不要提交到仓库。
+
+用 Vercel 部署时：Root Directory 选 `apps/web`，Build Command 设为 `pnpm db:migrate && pnpm build`。
