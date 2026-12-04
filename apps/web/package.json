@@ -13,6 +13,7 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@fitness/ai": "workspace:*",
     "@fitness/core": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.19",
